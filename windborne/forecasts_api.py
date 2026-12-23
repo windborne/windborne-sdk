@@ -244,7 +244,7 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
         print_response (bool, optional): Whether to print the response data
         model (str, optional): mm (MetaMesh, the default)
         variable (str, optional): Comma-separated variable(s) to retrieve instead of the default set
-                                  (e.g., "temperature_2m,wind_speed_10m")
+                                  (e.g., "temperature_2m,wind_speed_10m"). MetaMesh only.
     """
 
     raw_coordinates = coordinates
