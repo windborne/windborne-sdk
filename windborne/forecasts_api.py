@@ -243,10 +243,8 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
                                       Supported formats: .json, .csv
         print_response (bool, optional): Whether to print the response data
         model (str, optional): mm (MetaMesh, the default)
-        variable (str, optional): Comma-separated response fields to return for each time instead of all fields
-                                  (e.g., "temperature_2m,wind_speed_10m"). time, latitude, longitude and
-                                  station_id are always returned. Unknown names are ignored, and a list with
-                                  only unknown names returns all fields.
+        variable (str, optional): Comma-separated variable(s) to retrieve instead of the default set
+                                  (e.g., "temperature_2m,wind_speed_10m")
     """
 
     raw_coordinates = coordinates
