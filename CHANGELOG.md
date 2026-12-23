@@ -1,5 +1,10 @@
 # Release notes
 
+## 2.4.0
+
+- `get_point_forecasts` and `windborne points` accept `variable`, a comma-separated
+  list of response fields, to return only those fields for each time.
+
 ## 2.3.1
 
 - GPX flight path exports preserve transmission times when a flight crosses the date line.

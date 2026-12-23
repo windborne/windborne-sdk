@@ -162,6 +162,25 @@ class ForecastParityTests(unittest.TestCase):
             api.get_initialization_times(print_response=True)
         self.assertIn('Incomplete initialization times:\n - Z', printed.getvalue())
 
+    def test_point_forecast_variable_selects_printed_and_saved_fields(self):
+        row = {'time': '2026-12-23T00:00:00Z', 'latitude': 40.6, 'longitude': -73.8, 'station_id': 'KJFK', 'wind_speed_10m': 4.5}
+        self.request.return_value = {'forecasts': [[], [row]]}
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as printed:
+            output = Path(directory) / 'points.csv'
+            api.get_point_forecasts(stations='PANC;KJFK', variable='wind_speed_10m', output_file=str(output), print_response=True)
+            with output.open(newline='') as file:
+                saved = list(csv.DictReader(file))
+        self.assertEqual(self.params()['variable'], 'wind_speed_10m')
+        self.assertIn('wind_speed_10m', printed.getvalue())
+        self.assertIn('4.5', printed.getvalue())
+        self.assertNotIn('2m Temperature', printed.getvalue())
+        self.assertEqual(saved, [{**{key: str(value) for key, value in row.items()}, 'location_index': '1'}])
+
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            api.get_point_forecasts(stations='PANC;KJFK', print_response=True)
+        self.assertNotIn('variable', self.params())
+        self.assertIn('2m Temperature', printed.getvalue())
+
     def test_interpolated_print_shows_requested_level_and_distribution(self):
         self.request.return_value = {'forecasts': [[{
             'time': '2026-12-02T00:00:00Z', 'latitude': 40.7, 'longitude': -74.0, 'p_type': 'snow',
