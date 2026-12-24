@@ -11,9 +11,10 @@ from windborne import api_request
 URL = 'https://api.windbornesystems.com/webhooks/v1'
 
 
-def response(status, payload=None):
+def response(status, payload=None, headers=None):
     result = requests.Response()
     result.status_code = status
+    result.headers.update(headers or {})
     result.url = URL
     result._content = b'' if payload is None else json.dumps(payload).encode()
     return result
@@ -52,9 +53,9 @@ def test_writes_preserve_signed_token_authentication_and_json_body(method):
 
 
 @pytest.mark.parametrize('method', ['POST', 'PATCH', 'PUT', 'DELETE'])
-@pytest.mark.parametrize('status', [400, 401, 403, 404, 422, 500, 502])
+@pytest.mark.parametrize('status', [400, 401, 403, 404, 422, 429, 500, 502])
 def test_write_http_errors_raise_without_retry_or_logging(method, status, capsys):
-    failed = response(status, {'signing_secret': 'synthetic-secret-must-not-be-logged'})
+    failed = response(status, {'signing_secret': 'synthetic-secret-must-not-be-logged'}, {'Retry-After': '5'})
     with mock.patch.object(api_request.requests, 'request', return_value=failed) as request:
         with mock.patch.object(api_request.time, 'sleep') as sleep:
             with pytest.raises(requests.HTTPError) as caught:
@@ -171,6 +172,43 @@ def test_strict_get_transient_retries_are_bounded(failure):
             with pytest.raises(ConnectionError, match='Max retries'):
                 api_request.make_api_request(URL, raise_errors=True)
     assert get.call_count == 5
+
+
+@pytest.mark.parametrize('raise_errors', [False, True])
+@pytest.mark.parametrize('retry_after, waited', [('5', 5), ('60', 60), ('3600', 60)])
+def test_get_waits_as_asked_after_a_429(retry_after, waited, raise_errors):
+    refused = response(429, {'error': 'busy'}, {'Retry-After': retry_after})
+    successful = response(200, {'ok': True})
+    with mock.patch.object(api_request.requests, 'get', side_effect=[refused, successful]) as get:
+        with mock.patch.object(api_request.time, 'sleep') as sleep:
+            assert api_request.make_api_request(URL, {'since': 1}, raise_errors=raise_errors) == {'ok': True}
+    assert [call.kwargs['params'] for call in get.call_args_list] == [{'since': 1}] * 2
+    sleep.assert_called_once_with(waited)
+
+
+@pytest.mark.parametrize('raise_errors', [False, True])
+@pytest.mark.parametrize('headers', [{}, {'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT'}, {'Retry-After': '-1'}])
+def test_get_raises_a_429_that_does_not_say_how_long_to_wait(headers, raise_errors):
+    refused = response(429, {'error': 'Quota exceeded'}, headers)
+    with mock.patch.object(api_request.requests, 'get', return_value=refused) as get:
+        with mock.patch.object(api_request.time, 'sleep') as sleep:
+            with pytest.raises(requests.HTTPError) as caught:
+                api_request.make_api_request(URL, raise_errors=raise_errors)
+    assert caught.value.response is refused
+    get.assert_called_once()
+    sleep.assert_not_called()
+
+
+@pytest.mark.parametrize('raise_errors', [False, True])
+def test_get_raises_the_429_once_retries_run_out(raise_errors):
+    refused = response(429, {'error': 'busy'}, {'Retry-After': '5'})
+    with mock.patch.object(api_request.requests, 'get', return_value=refused) as get:
+        with mock.patch.object(api_request.time, 'sleep') as sleep:
+            with pytest.raises(requests.HTTPError) as caught:
+                api_request.make_api_request(URL, raise_errors=raise_errors)
+    assert caught.value.response is refused
+    assert get.call_count == 5
+    assert sleep.call_args_list == [mock.call(5)] * 4
 
 
 @pytest.mark.parametrize('raise_errors', [False, True])
