@@ -42,6 +42,10 @@ class CliParityTests(unittest.TestCase):
                 kwargs = self.invoke([command, '37.77,-122.42', 'output.csv'], 'get_point_forecasts')
                 self.assertEqual(kwargs['coordinates'], '37.77,-122.42')
                 self.assertEqual(kwargs['output_file'], 'output.csv')
+                self.assertIsNone(kwargs['variable'])
+                for flag in ['-v', '--variable']:
+                    kwargs = self.invoke([command, 'KJFK', flag, 'temperature_2m,wind_speed_10m'], 'get_point_forecasts')
+                    self.assertEqual(kwargs['variable'], 'temperature_2m,wind_speed_10m')
         for command in ['predicted_path', 'predict_path']:
             with self.subTest(command=command):
                 kwargs = self.invoke([command, '494f8cb2-5fed-4c81-b3c4-5eacaa2ba4e0', 'output.json'], 'get_predicted_path')

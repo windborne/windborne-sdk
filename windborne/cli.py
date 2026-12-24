@@ -217,6 +217,7 @@ def main():
     points_parser.add_argument('-mh','--min-hour', type=int, help='Minimum forecast hour')
     points_parser.add_argument('-xh','--max-hour', type=int, help='Maximum forecast hour')
     points_parser.add_argument('-i', '--init-time', help='Initialization time')
+    points_parser.add_argument('-v', '--variable', help='Comma-separated variable(s) to retrieve (e.g., temperature_2m). MetaMesh only')
     points_parser.add_argument('-m', '--model', default='mm', help='Forecast model (default: mm, MetaMesh)')
     points_parser.add_argument('output_file', nargs='?', help='Output file')
 
@@ -629,6 +630,7 @@ def main():
             min_forecast_hour=min_forecast_hour,
             max_forecast_hour=max_forecast_hour,
             initialization_time=initialization_time,
+            variable=args.variable,
             output_file=args.output_file,
             model=args.model,
             print_response=(not args.output_file)

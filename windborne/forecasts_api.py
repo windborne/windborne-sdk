@@ -225,7 +225,7 @@ def _looks_like_station_query(query):
 
 
 # Point forecasts
-def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, output_file=None, print_response=False, model='mm', stations=None):
+def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, output_file=None, print_response=False, model='mm', stations=None, variable=None):
     """
     Get point forecasts from the API.
 
@@ -243,6 +243,8 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
                                       Supported formats: .json, .csv
         print_response (bool, optional): Whether to print the response data
         model (str, optional): mm (MetaMesh, the default)
+        variable (str, optional): Comma-separated variable(s) to retrieve instead of the default set
+                                  (e.g., "temperature_2m,wind_speed_10m"). MetaMesh only.
     """
 
     raw_coordinates = coordinates
@@ -283,6 +285,8 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
     if initialization_time:
         initialization_time = parse_time(initialization_time,init_time_flag=True)
         params["initialization_time"] = initialization_time
+    if variable:
+        params["variable"] = variable
 
     if print_response:
         print("Generating point forecast...")
@@ -304,6 +308,11 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
 
         keys = ['time', 'temperature_2m', 'dewpoint_2m', 'wind_u_10m', 'wind_v_10m', 'precipitation', 'pressure_msl']
         headers = ['Time', '2m Temperature (°C)', '2m Dewpoint (°C)', 'Wind U (m/s)', 'Wind V (m/s)', 'Precipitation (mm)', 'MSL Pressure (hPa)']
+
+        first_row = next((group[0] for group in response['forecasts'] if group), None)
+        if variable and first_row:
+            keys = ['time', *(key for key in first_row if key not in ('time', 'latitude', 'longitude', 'station_id'))]
+            headers = keys
 
         for i in range(len(response['forecasts'])):
             query_kind, query_value = query_labels[i]
