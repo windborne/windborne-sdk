@@ -5,7 +5,7 @@ import jwt
 import pytest
 import requests
 
-from windborne import api_request
+from windborne import api_request, cli
 
 
 URL = 'https://api.windbornesystems.com/webhooks/v1'
@@ -184,6 +184,19 @@ def test_get_waits_as_asked_after_a_429(retry_after, waited, raise_errors):
             assert api_request.make_api_request(URL, {'since': 1}, raise_errors=raise_errors) == {'ok': True}
     assert [call.kwargs['params'] for call in get.call_args_list] == [{'since': 1}] * 2
     sleep.assert_called_once_with(waited)
+
+
+def test_cli_keeps_json_on_stdout_after_a_429(capsys):
+    refused = response(429, headers={'Retry-After': '5'})
+    page = {'observations': []}
+    with mock.patch.object(api_request.requests, 'get', side_effect=[refused, response(200, page)]):
+        with mock.patch.object(api_request.time, 'sleep'):
+            with mock.patch('sys.argv', ['windborne', 'observations_page', '2026-01-01T00:00:00Z']):
+                cli.main()
+
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == page
+    assert 'Too many requests' in captured.err
 
 
 @pytest.mark.parametrize('raise_errors', [False, True])

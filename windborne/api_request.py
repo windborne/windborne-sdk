@@ -3,6 +3,7 @@ import time
 import requests
 import re
 import os
+import sys
 import base64
 from typing import Optional
 
@@ -189,7 +190,7 @@ def make_api_request(url, params=None, as_json=True, retry_counter=0, *, method=
             delay = retry_delay_after_429(http_err.response, retry_counter)
             if delay is None:
                 raise
-            print(f"Too many requests; sleeping for {delay}s before retrying")
+            print(f"Too many requests; sleeping for {delay}s before retrying", file=sys.stderr)
             time.sleep(delay)
             return make_api_request(url, params, as_json, retry_counter + 1, method=method, json=json, raise_errors=raise_errors)
         if method != 'GET' or (raise_errors and http_err.response.status_code != 502):
