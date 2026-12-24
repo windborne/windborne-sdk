@@ -3,10 +3,14 @@ import time
 import requests
 import re
 import os
+import sys
 import base64
+from typing import Optional
 
 API_BASE_URL = "https://api.windbornesystems.com"
 AUTH_DOCS_URL = "https://api.windbornesystems.com/platform/authentication/auth/"
+MAX_ATTEMPTS = 5
+MAX_RETRY_AFTER_SECONDS = 60
 
 
 def is_valid_uuid_v4(client_id):
@@ -114,6 +118,19 @@ def get_verified_api_credentials():
     return VERIFIED_WB_CLIENT_ID, VERIFIED_WB_API_KEY
 
 
+def retry_delay_after_429(response: requests.Response, retry_counter: int) -> Optional[int]:
+    """
+    How many seconds to wait before repeating a GET that was refused with a 429.
+
+    Returns None when the request shouldn't be repeated: it was the last attempt, or
+    the API didn't say when to retry, as when a free trial has used all its requests.
+    """
+    retry_after = response.headers.get('Retry-After', '')
+    if retry_counter + 1 >= MAX_ATTEMPTS or not retry_after.isdecimal():
+        return None
+    return min(int(retry_after), MAX_RETRY_AFTER_SECONDS)
+
+
 def make_api_request(url, params=None, as_json=True, retry_counter=0, *, method='GET', json=None, raise_errors=False):
     """
     Make an authenticated request to the WindBorne API.
@@ -128,10 +145,11 @@ def make_api_request(url, params=None, as_json=True, retry_counter=0, *, method=
     :param method: HTTP method. Only GET requests are automatically retried.
     :param json: Optional JSON request body
     :param raise_errors: Raise GET failures instead of returning None; transient retries remain bounded.
+        A 429 is retried after the wait the API asks for, and raised if it can't be retried.
     :return:
     """
     method = method.upper()
-    if retry_counter >= 5:
+    if retry_counter >= MAX_ATTEMPTS:
         raise ConnectionError("Max retries to API reached.")
 
     client_id, api_key = get_verified_api_credentials()
@@ -168,6 +186,13 @@ def make_api_request(url, params=None, as_json=True, retry_counter=0, *, method=
             return response
 
     except requests.exceptions.HTTPError as http_err:
+        if method == 'GET' and http_err.response.status_code == 429:
+            delay = retry_delay_after_429(http_err.response, retry_counter)
+            if delay is None:
+                raise
+            print(f"Too many requests; sleeping for {delay}s before retrying", file=sys.stderr)
+            time.sleep(delay)
+            return make_api_request(url, params, as_json, retry_counter + 1, method=method, json=json, raise_errors=raise_errors)
         if method != 'GET' or (raise_errors and http_err.response.status_code != 502):
             raise
         if http_err.response.status_code == 403:

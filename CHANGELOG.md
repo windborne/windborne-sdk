@@ -1,5 +1,13 @@
 # Release notes
 
+## 2.3.2
+
+- When the API answers a GET request with a 429, wait for the number of seconds in
+  its `Retry-After` header, up to 60, and send the request again. Downloads and
+  polling now continue after a short refusal instead of stopping. A request is sent
+  at most five times, and the last 429 is raised as `requests.HTTPError`. A 429
+  without a `Retry-After` in seconds is raised right away, and writes are still sent once.
+
 ## 2.3.1
 
 - GPX flight path exports preserve transmission times when a flight crosses the date line.
