@@ -1,6 +1,6 @@
 # Release notes
 
-## 2.4.0
+## 2.3.2
 
 - When the API answers a GET request with a 429, wait for the number of seconds in
   its `Retry-After` header, up to 60, and send the request again. Downloads and
