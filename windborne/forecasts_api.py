@@ -1,4 +1,5 @@
 import json
+import math
 import warnings
 from pathlib import Path
 from urllib.parse import quote
@@ -224,10 +225,39 @@ def _looks_like_station_query(query):
     return False
 
 
+def _point_unit_suffixes(model, forecasts):
+    legacy = (' (°C)', ' (hPa)')
+    if str(model).strip().lower() not in ('wm-7', 'wm7', 'weathermesh-7', 'weathermesh7'):
+        return legacy
+
+    # WM-7 changed both units together without renaming the fields. Only absolute
+    # surface values have separate ranges in the two formats. Never use spreads.
+    for group in forecasts:
+        for row in group:
+            for key, threshold in (('pressure_msl', 10_000), ('temperature_2m', 150), ('dewpoint_2m', 150)):
+                value = row.get(key)
+                if isinstance(value, (int, float)) and math.isfinite(value):
+                    return (' (K)', ' (Pa)') if value > threshold else legacy
+    return '', ''
+
+
+def _default_point_columns(model, forecasts):
+    temperature, pressure = _point_unit_suffixes(model, forecasts)
+    keys = ['time', 'temperature_2m', 'dewpoint_2m', 'wind_u_10m', 'wind_v_10m', 'precipitation', 'pressure_msl']
+    headers = [
+        'Time', f'2m Temperature{temperature}', f'2m Dewpoint{temperature}', 'Wind U (m/s)',
+        'Wind V (m/s)', 'Precipitation (mm)', f'MSL Pressure{pressure}',
+    ]
+    return keys, headers
+
+
 # Point forecasts
 def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, output_file=None, print_response=False, model='mm', stations=None, variable=None):
     """
     Get point forecasts from the API.
+
+    Returned data and exports keep the API's units. For WM-7, the default table
+    infers °C and hPa or K and Pa from the surface values in each response.
 
     Args:
         coordinates (str, list, optional): Coordinates in the format "latitude,longitude"
@@ -306,13 +336,12 @@ def get_point_forecasts(coordinates=None, min_forecast_time=None, max_forecast_t
         if formatted_stations:
             query_labels.extend(("station", station_id) for station_id in formatted_stations.split(';'))
 
-        keys = ['time', 'temperature_2m', 'dewpoint_2m', 'wind_u_10m', 'wind_v_10m', 'precipitation', 'pressure_msl']
-        headers = ['Time', '2m Temperature (°C)', '2m Dewpoint (°C)', 'Wind U (m/s)', 'Wind V (m/s)', 'Precipitation (mm)', 'MSL Pressure (hPa)']
-
         first_row = next((group[0] for group in response['forecasts'] if group), None)
         if variable and first_row:
             keys = ['time', *(key for key in first_row if key not in ('time', 'latitude', 'longitude', 'station_id'))]
             headers = keys
+        else:
+            keys, headers = _default_point_columns(model, response['forecasts'])
 
         for i in range(len(response['forecasts'])):
             query_kind, query_value = query_labels[i]
@@ -1390,6 +1419,9 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
     """
     Get an interpolated forecast sounding (vertical atmospheric profile) for a coordinate.
 
+    Temperature and dewpoint fields retain the API's _c or _k suffix. Pressure
+    levels are in hPa in both formats.
+
     Args:
         coordinates (str | tuple): Coordinates as "latitude,longitude" or a (latitude, longitude) pair.
         time (str, optional): Forecast valid time (ISO 8601). Use instead of initialization_time + forecast_hour.
@@ -1440,9 +1472,12 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
         print(f"Forecast hour: {response.get('forecast_hour')}")
         print(f"Location: ({response.get('latitude')}, {response.get('longitude')})\n")
 
-        keys = ['pressure_hpa', 'altitude_m', 'temperature_c', 'dewpoint_c', 'specific_humidity_kg_kg', 'wind_u_ms', 'wind_v_ms']
-        headers = ['Pressure (hPa)', 'Altitude (m)', 'Temp (°C)', 'Dewpoint (°C)', 'Spec. Humidity (kg/kg)', 'Wind U (m/s)', 'Wind V (m/s)']
-        print_table(response.get('data', []), keys=keys, headers=headers)
+        levels = response.get('data') or []
+        kelvin = any('temperature_k' in level or 'dewpoint_k' in level for level in levels)
+        suffix, unit = ('k', 'K') if kelvin else ('c', '°C')
+        keys = ['pressure_hpa', 'altitude_m', f'temperature_{suffix}', f'dewpoint_{suffix}', 'specific_humidity_kg_kg', 'wind_u_ms', 'wind_v_ms']
+        headers = ['Pressure (hPa)', 'Altitude (m)', f'Temp ({unit})', f'Dewpoint ({unit})', 'Spec. Humidity (kg/kg)', 'Wind U (m/s)', 'Wind V (m/s)']
+        print_table(levels, keys=keys, headers=headers)
 
     return response
 
@@ -1450,6 +1485,9 @@ def get_interpolated_sounding(coordinates, time=None, initialization_time=None, 
 def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_forecast_time=None, min_forecast_hour=None, max_forecast_hour=None, initialization_time=None, ens_member=None, variable=None, include_distribution=False, level=None, output_file=None, print_response=False, model='wm-6'):
     """
     Get interpolated point forecasts from the API.
+
+    Returned data and exports keep the API's units. For WM-7, the default table
+    infers °C and hPa or K and Pa from the surface values in each response.
 
     Args:
         coordinates (str | list): "lat,lon;lat,lon" string or list of tuples/strings/dicts
@@ -1539,11 +1577,6 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
         ]
         forecasts = response.get('forecasts', [])
 
-        default_keys = ['time', 'temperature_2m', 'dewpoint_2m', 'wind_u_10m', 'wind_v_10m', 'precipitation', 'pressure_msl', 'latitude', 'longitude']
-        default_headers = ['Time', '2m Temperature (°C)', '2m Dewpoint (°C)', 'Wind U (m/s)', 'Wind V (m/s)', 'Precipitation (mm)', 'MSL Pressure (hPa)', 'Latitude', 'Longitude']
-
-        keys = default_keys
-        headers = default_headers
         requested = []
         first_row = next((group[0] for group in forecasts if group), None)
         if variable and first_row:
@@ -1551,6 +1584,10 @@ def get_point_forecasts_interpolated(coordinates, min_forecast_time=None, max_fo
             requested = [k for k in first_row if k not in ('time', 'latitude', 'longitude', 'distribution')]
             keys = ['time', *requested, 'latitude', 'longitude']
             headers = keys
+        else:
+            keys, headers = _default_point_columns(model, forecasts)
+            keys.extend(['latitude', 'longitude'])
+            headers.extend(['Latitude', 'Longitude'])
 
         for i in range(min(len(forecasts), len(unformatted_coordinates))):
             latitude, longitude = unformatted_coordinates[i].split(',')
