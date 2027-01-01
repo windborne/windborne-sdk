@@ -398,6 +398,17 @@ class CliParityTests(unittest.TestCase):
                 kwargs = self.invoke(['asos_recent', 'KDFW'] + flags, 'get_recent_asos_observations')
                 self.assertIs(kwargs['include_high_frequency'], expected)
 
+    def test_asos_min_time_and_latest_only(self):
+        kwargs = self.invoke(['asos_recent', 'KDFW'], 'get_recent_asos_observations')
+        self.assertIsNone(kwargs['min_time'])
+        self.assertIsNone(kwargs['latest_only'])
+        for flags, expected in [(['--latest-only'], True), (['--latest-only', 'false'], False)]:
+            with self.subTest(flags=flags):
+                kwargs = self.invoke(['asos_recent', 'KDFW', '--min-time', '2026-10-01T00:00:00Z'] + flags,
+                                     'get_recent_asos_observations')
+                self.assertEqual(kwargs['min_time'], '2026-10-01T00:00:00Z')
+                self.assertIs(kwargs['latest_only'], expected)
+
     def test_zero_forecast_hour_limits_survive_cli(self):
         for command, function in [('points', 'get_point_forecasts'), ('points-interpolated', 'get_point_forecasts_interpolated')]:
             with self.subTest(command=command):

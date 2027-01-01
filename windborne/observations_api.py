@@ -1075,7 +1075,8 @@ def get_sounding(sounding_id, output_file=None, print_result=False, *, print_res
 
 def get_recent_asos_observations(
     station, hours=None, since=None,
-    output_file=None, print_results=False, *, include_high_frequency=None
+    output_file=None, print_results=False, *, include_high_frequency=None,
+    min_time=None, latest_only=None
 ):
     """
     Retrieves up to the last 7 days of ASOS observations for a single station.
@@ -1089,14 +1090,17 @@ def get_recent_asos_observations(
             dashed USAF-WBAN ("722429-53910"), or 11-digit USAF+WBAN
             ("72242953910"). Case-insensitive.
         hours (int): Lookback window in hours. Clamped to [1, 168]
-            (7 days). Defaults to 48 server-side.
-        since (str): ISO 8601 timestamp. If supplied, overrides `hours`
-            and returns observations at or after this instant.
+            (7 days). Defaults to 48 server-side. `min_time` takes precedence.
+        since (str): Older name for `min_time`, kept for existing callers.
         output_file (str): Optional path to save response (.csv or .json).
         print_results (bool): Whether to print results.
         include_high_frequency (bool): Include high-frequency MADIS observations.
             Defaults to false server-side when omitted. These temperature and
             dewpoint values may have lower precision than routine reports.
+        min_time (str): ISO 8601 timestamp with a time zone. Returns
+            observations at or after this instant and overrides `hours`.
+        latest_only (bool): Return only the newest observation.
+            Defaults to false server-side when omitted.
 
     Returns:
         dict | None: Response with `station`, `units`, and `observations`,
@@ -1113,6 +1117,10 @@ def get_recent_asos_observations(
         params["hours"] = hours
     if since:
         params["since"] = since
+    if min_time:
+        params["min_time"] = min_time
+    if latest_only is not None:
+        params["latest_only"] = str(latest_only).lower()
     if include_high_frequency is not None:
         params["include_high_frequency"] = str(include_high_frequency).lower()
 

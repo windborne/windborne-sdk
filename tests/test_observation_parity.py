@@ -182,6 +182,20 @@ class ObservationRequestOptionsTest(unittest.TestCase):
             params={"station": "KDFW"},
         )
 
+    @patch.object(observations_api, "make_api_request")
+    def test_asos_min_time_and_latest_only_are_sent_when_given(self, request):
+        request.return_value = {"station": {"icao": "KDFW"}, "observations": []}
+        for requested, encoded in ((True, "true"), (False, "false")):
+            with self.subTest(latest_only=requested):
+                observations_api.get_recent_asos_observations(
+                    "KDFW", min_time="2026-10-01T00:00:00Z", latest_only=requested,
+                )
+                request.assert_called_with(
+                    observations_api.API_BASE_URL + "/weather/v1/observations/asos/recent",
+                    params={"station": "KDFW", "min_time": "2026-10-01T00:00:00Z",
+                            "latest_only": encoded},
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
