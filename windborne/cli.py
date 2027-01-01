@@ -198,7 +198,7 @@ def main():
     asos_recent_parser = subparsers.add_parser('asos_recent', help='Get recent ASOS observations for a single station')
     asos_recent_parser.add_argument('station', help='Station identifier: short code (DWH), ICAO (KDWH, EGLL), USAF-WBAN with dash (722429-53910), or 11-digit USAF+WBAN (72242953910)')
     asos_recent_parser.add_argument('-H', '--hours', type=int, help='Lookback window in hours, 1-168 (default 48)')
-    asos_recent_parser.add_argument('-s', '--since', help='ISO 8601 timestamp; overrides --min-time and --hours')
+    asos_recent_parser.add_argument('-s', '--since', help=argparse.SUPPRESS)  # Older name for --min-time
     asos_recent_parser.add_argument('--min-time', help='ISO 8601 timestamp with a time zone, inclusive; overrides --hours')
     asos_recent_parser.add_argument('--latest-only', type=_boolean, nargs='?', const=True, help='Only the newest observation (true or false)')
     asos_recent_parser.add_argument('--include-high-frequency', type=_boolean, nargs='?', const=True, help='Include high-frequency observations (true or false)')

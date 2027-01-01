@@ -1090,10 +1090,8 @@ def get_recent_asos_observations(
             dashed USAF-WBAN ("722429-53910"), or 11-digit USAF+WBAN
             ("72242953910"). Case-insensitive.
         hours (int): Lookback window in hours. Clamped to [1, 168]
-            (7 days). Defaults to 48 server-side. `since` and `min_time`
-            take precedence.
-        since (str): ISO 8601 timestamp. If supplied, overrides `hours`
-            and `min_time` and returns observations at or after this instant.
+            (7 days). Defaults to 48 server-side. `min_time` takes precedence.
+        since (str): Older name for `min_time`, kept for existing callers.
         output_file (str): Optional path to save response (.csv or .json).
         print_results (bool): Whether to print results.
         include_high_frequency (bool): Include high-frequency MADIS observations.
